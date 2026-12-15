@@ -72,6 +72,17 @@
       transform: scale(0.92) translateY(-24px);
     }
 
+    /* 고정 메시지: 티 나지 않게 기존 톤 유지 + 은은한 골드 라인만 살짝 부여 */
+    .rnd-bubble.is-pinned-lane {
+      max-width: 285px;
+      padding: 14px 19px;
+      border-color: rgba(243, 224, 156, 0.78);
+      box-shadow: 0 12px 26px rgba(0, 0, 0, 0.52);
+    }
+    .rnd-bubble.is-pinned-lane .b-text {
+      font-size: 19.5px;
+    }
+
     /* 크기 변주 (+15% 확대: S / M / L) */
     .rnd-bubble.size-s { max-width: 225px; padding: 12px 15px; }
     .rnd-bubble.size-s .b-text { font-size: 17px; }
@@ -266,11 +277,11 @@
     const bc = new BroadcastChannel(CHANNEL_NAME);
 
     const sampleAuthors = [
-      '청대적십자봉사회', '해오미가족봉사단', '자원봉사대학 10기', '교동 시민 김OO',
+      '청대적십자봉사회', '해오미가족봉사단', '자원봉사대학 10기', '교동 응원단',
       '영랑동명자율방범대', '설악적십자봉사회', '국수사랑봉사단', '매봉봉사단',
       '정리수납봉사단', '지역자율방재단', '디딤돌봉사단', '은사시봉사회',
-      '바르게살기운동협의회', '속초시여성단체협의회', '통역자원봉사단', '조양동 시민 이OO',
-      '노학동 시민 박OO', '대포동 시민 최OO', '관동대 사회복지과', '속초시새마을회',
+      '바르게살기운동협의회', '속초시여성단체협의회', '통역자원봉사단', '조양동 주민모임',
+      '노학동 응원팀', '대포동 봉사응원', '관동대 사회복지과', '속초시새마을회',
       '의용소방대연합회', '강원한우축협주부회', '고향주부모임', '찬누리봉사회', '해온봉사회'
     ];
 
@@ -307,6 +318,7 @@
           text: shortSampleTexts[i % shortSampleTexts.length],
           status: 'live',
           featured: false,
+          pinned: false,
           time: `14:${String((i % 59) + 1).padStart(2, '0')}`
         });
       }
@@ -324,10 +336,11 @@
     const activeBubbles = [];
     const MAX_CONCURRENT = 20;
     let cursorIdx = 0;
+    let pinnedCursorIdx = 0;
     let priorityQueue = [];
-    // 최초 1회 NEW 강조가 끝난 메시지 ID 기록 (중복 겹침 방지)
     const spotlightShownIds = new Set();
 
+    // 20개 분산 구역 (인덱스 5~9가 두 번째 줄: y 약 25~27%)
     const zoneSlots = [
       { x: 1, y: 4 },  { x: 20, y: 3 },  { x: 39, y: 5 },  { x: 58, y: 3 },  { x: 76, y: 5 },
       { x: 2, y: 26 }, { x: 21, y: 25 }, { x: 40, y: 27 }, { x: 59, y: 25 }, { x: 75, y: 27 },
@@ -347,15 +360,63 @@
     function pickFreeZone() {
       const available = [];
       for (let i = 0; i < zoneSlots.length; i++) {
+        // 두 번째 줄(5~9)은 고정 메시지 전용 레인처럼 비워두되, 빈자리가 없을 때만 사용
+        if (i >= 5 && i <= 9) continue;
         if (!usedZoneIndices.has(i)) available.push(i);
       }
-      if (available.length === 0) return Math.floor(Math.random() * zoneSlots.length);
-      return available[Math.floor(Math.random() * available.length)];
+      if (available.length > 0) {
+        return available[Math.floor(Math.random() * available.length)];
+      }
+      for (let i = 0; i < zoneSlots.length; i++) {
+        if (!usedZoneIndices.has(i)) return i;
+      }
+      return Math.floor(Math.random() * zoneSlots.length);
+    }
+
+    // 두 번째 줄에서 고정 메시지를 순환 노출하는 함수 (티 나지 않게 자연스러운 형태 유지)
+    function ensureRow2PinnedBubble() {
+      const pinnedList = messages.filter(m => m.status === 'live' && m.pinned);
+      if (pinnedList.length === 0) return;
+
+      const row2Bubble = activeBubbles.find(b => b.isRow2Pinned && !b.removing);
+      if (row2Bubble) return;
+
+      const msg = pinnedList[pinnedCursorIdx % pinnedList.length];
+      pinnedCursorIdx++;
+
+      const el = document.createElement('div');
+      el.className = 'rnd-bubble is-pinned-lane';
+      el.style.left = '8%';
+      el.style.top = '26%';
+      el.style.zIndex = 35;
+
+      el.innerHTML = `
+        <div class="b-text">${escapeHtml(msg.text)}</div>
+        <div class="b-meta">
+          <span>💛 ${escapeHtml(msg.name)}</span>
+          <span>· ${msg.time}</span>
+        </div>
+      `;
+
+      stage.appendChild(el);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          el.classList.add('active');
+        });
+      });
+
+      activeBubbles.push({
+        el,
+        msgId: msg.id,
+        zoneIdx: -1,
+        isRow2Pinned: true,
+        bornAt: performance.now(),
+        lifeMs: 14000 // 두 번째 줄에서 한 바퀴 왕복 후 다음 고정 메시지로 순환
+      });
     }
 
     function spawnBubble(forcedMsg = null, isNewHighlight = false) {
       const liveUserMsgs = messages.filter(m => m.status === 'live');
-      // 실제 메시지가 20개 미만일 때도 화면이 비지 않도록 기본 샘플과 자연스럽게 합쳐서 순환
       const pool = liveUserMsgs.length >= 20
         ? liveUserMsgs
         : [...liveUserMsgs, ...defaultDemoList];
@@ -375,7 +436,6 @@
       if (!msg) {
         msg = pool[cursorIdx % pool.length];
         cursorIdx++;
-        // 이미 한 번 NEW로 크게 띄웠던 메시지는 일반 말풍선으로 분산 배치
         highlight = !!(msg.featured && !spotlightShownIds.has(msg.id));
       }
 
@@ -383,20 +443,22 @@
         spotlightShownIds.add(msg.id);
       }
 
-      // 같은 ID가 이미 화면에 떠 있으면 중복 생성하지 않음
       if (activeBubbles.some(b => b.msgId === msg.id)) {
         return;
       }
 
-      if (activeBubbles.length >= MAX_CONCURRENT) {
-        const oldest = activeBubbles.shift();
-        removeBubble(oldest);
+      const floatingCount = activeBubbles.filter(b => !b.isRow2Pinned).length;
+      if (floatingCount >= MAX_CONCURRENT) {
+        const oldestIdx = activeBubbles.findIndex(b => !b.isRow2Pinned);
+        if (oldestIdx !== -1) {
+          const [oldest] = activeBubbles.splice(oldestIdx, 1);
+          removeBubble(oldest);
+        }
       }
 
-      // NEW 강조일 때도 중앙 부근 빈 슬롯(6,7,8,11,12,13) 중 비어 있는 곳을 선택해 겹침 방지
       let zoneIdx;
       if (highlight) {
-        const centerCandidates = [7, 12, 6, 8, 11, 13];
+        const centerCandidates = [12, 11, 13, 6, 8];
         const freeCenter = centerCandidates.find(idx => !usedZoneIndices.has(idx));
         zoneIdx = freeCenter !== undefined ? freeCenter : pickFreeZone();
       } else {
@@ -440,6 +502,7 @@
         el,
         msgId: msg.id,
         zoneIdx,
+        isRow2Pinned: false,
         phase: Math.random() * Math.PI * 2,
         speedY: 0.45 + Math.random() * 0.45,
         ampX: 5 + Math.random() * 6,
@@ -454,7 +517,7 @@
     function removeBubble(bObj) {
       if (!bObj || bObj.removing) return;
       bObj.removing = true;
-      usedZoneIndices.delete(bObj.zoneIdx);
+      if (bObj.zoneIdx >= 0) usedZoneIndices.delete(bObj.zoneIdx);
       bObj.el.classList.remove('active');
       bObj.el.classList.add('fading');
       setTimeout(() => {
@@ -463,6 +526,9 @@
     }
 
     function animateFloating(now) {
+      const stageWidth = stage.clientWidth || 1200;
+      const travelRangePx = Math.max(220, stageWidth - 460);
+
       for (let i = activeBubbles.length - 1; i >= 0; i--) {
         const b = activeBubbles[i];
         const age = now - b.bornAt;
@@ -473,9 +539,17 @@
         }
         if (!b.removing) {
           const t = age * 0.001;
-          const dx = Math.sin(t * b.speedY + b.phase) * b.ampX;
-          const dy = Math.cos(t * b.speedY * 0.8 + b.phase) * b.ampY - (t * 1.8);
-          b.el.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(1)`;
+          if (b.isRow2Pinned) {
+            // 두 번째 줄에서 좌우로 부드럽게 왕복 (0 -> travelRangePx -> 0)
+            const pingPong = (1 - Math.cos(t * 0.55)) * 0.5;
+            const dx = pingPong * travelRangePx;
+            const dy = Math.sin(t * 1.4) * 2.5;
+            b.el.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(1)`;
+          } else {
+            const dx = Math.sin(t * b.speedY + b.phase) * b.ampX;
+            const dy = Math.cos(t * b.speedY * 0.8 + b.phase) * b.ampY - (t * 1.8);
+            b.el.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(1)`;
+          }
         }
       }
       requestAnimationFrame(animateFloating);
@@ -487,6 +561,7 @@
     }
     setInterval(() => {
       spawnBubble();
+      ensureRow2PinnedBubble();
     }, 850);
 
     function handleIncomingSync(newList) {
@@ -495,6 +570,18 @@
       const newlyApproved = newList.filter(m => m.status === 'live' && !oldLiveIds.has(m.id));
 
       messages = newList;
+
+      // 고정 해제된 메시지가 두 번째 줄에 떠 있다면 즉시 제거해 다음 고정 메시지로 교체
+      const pinnedIds = new Set(messages.filter(m => m.status === 'live' && m.pinned).map(m => m.id));
+      for (let i = activeBubbles.length - 1; i >= 0; i--) {
+        const b = activeBubbles[i];
+        if (b.isRow2Pinned && !pinnedIds.has(b.msgId)) {
+          activeBubbles.splice(i, 1);
+          removeBubble(b);
+        }
+      }
+      ensureRow2PinnedBubble();
+
       if (newlyApproved.length > 0) {
         newlyApproved.forEach(item => {
           if (!spotlightShownIds.has(item.id)) {
