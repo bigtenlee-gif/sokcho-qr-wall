@@ -131,7 +131,7 @@
       border-radius: 10px;
     }
 
-    /* 우측 QR 코드 사이드 패널 (위쪽 기준 컴팩트 정렬 유지) */
+    /* 우측 QR 코드 사이드 패널 */
     .qr-side-panel {
       position: fixed;
       top: 235px;
@@ -313,9 +313,10 @@
       return list;
     }
 
+    const defaultDemoList = generate50ShortMessages();
     let messages = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (!messages || messages.length < 20) {
-      messages = generate50ShortMessages();
+    if (!Array.isArray(messages) || messages.length === 0) {
+      messages = [...defaultDemoList];
       localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
     }
 
@@ -324,6 +325,8 @@
     const MAX_CONCURRENT = 20;
     let cursorIdx = 0;
     let priorityQueue = [];
+    // 최초 1회 NEW 강조가 끝난 메시지 ID 기록 (중복 겹침 방지)
+    const spotlightShownIds = new Set();
 
     const zoneSlots = [
       { x: 1, y: 4 },  { x: 20, y: 3 },  { x: 39, y: 5 },  { x: 58, y: 3 },  { x: 76, y: 5 },
@@ -351,21 +354,38 @@
     }
 
     function spawnBubble(forcedMsg = null, isNewHighlight = false) {
-      const liveMsgs = messages.filter(m => m.status === 'live');
-      document.getElementById('liveCounterText').textContent = `실시간 응원 · 총 ${liveMsgs.length}건`;
+      const liveUserMsgs = messages.filter(m => m.status === 'live');
+      // 실제 메시지가 20개 미만일 때도 화면이 비지 않도록 기본 샘플과 자연스럽게 합쳐서 순환
+      const pool = liveUserMsgs.length >= 20
+        ? liveUserMsgs
+        : [...liveUserMsgs, ...defaultDemoList];
 
-      if (liveMsgs.length === 0) return;
+      document.getElementById('liveCounterText').textContent = `실시간 응원 · 총 ${pool.length}건`;
+
+      if (pool.length === 0) return;
 
       let msg = forcedMsg;
       let highlight = isNewHighlight;
+
       if (!msg && priorityQueue.length > 0) {
         msg = priorityQueue.shift();
         highlight = true;
       }
+
       if (!msg) {
-        msg = liveMsgs[cursorIdx % liveMsgs.length];
+        msg = pool[cursorIdx % pool.length];
         cursorIdx++;
-        highlight = !!msg.featured;
+        // 이미 한 번 NEW로 크게 띄웠던 메시지는 일반 말풍선으로 분산 배치
+        highlight = !!(msg.featured && !spotlightShownIds.has(msg.id));
+      }
+
+      if (highlight && msg.id) {
+        spotlightShownIds.add(msg.id);
+      }
+
+      // 같은 ID가 이미 화면에 떠 있으면 중복 생성하지 않음
+      if (activeBubbles.some(b => b.msgId === msg.id)) {
+        return;
       }
 
       if (activeBubbles.length >= MAX_CONCURRENT) {
@@ -373,7 +393,16 @@
         removeBubble(oldest);
       }
 
-      const zoneIdx = highlight ? 7 : pickFreeZone();
+      // NEW 강조일 때도 중앙 부근 빈 슬롯(6,7,8,11,12,13) 중 비어 있는 곳을 선택해 겹침 방지
+      let zoneIdx;
+      if (highlight) {
+        const centerCandidates = [7, 12, 6, 8, 11, 13];
+        const freeCenter = centerCandidates.find(idx => !usedZoneIndices.has(idx));
+        zoneIdx = freeCenter !== undefined ? freeCenter : pickFreeZone();
+      } else {
+        zoneIdx = pickFreeZone();
+      }
+
       usedZoneIndices.add(zoneIdx);
       const baseZone = zoneSlots[zoneIdx];
 
@@ -409,13 +438,14 @@
 
       const bubbleObj = {
         el,
+        msgId: msg.id,
         zoneIdx,
         phase: Math.random() * Math.PI * 2,
         speedY: 0.45 + Math.random() * 0.45,
         ampX: 5 + Math.random() * 6,
         ampY: 5 + Math.random() * 6,
         bornAt: performance.now(),
-        lifeMs: highlight ? 12000 : (9500 + Math.random() * 5500)
+        lifeMs: highlight ? 10000 : (9500 + Math.random() * 5500)
       };
 
       activeBubbles.push(bubbleObj);
@@ -460,14 +490,17 @@
     }, 850);
 
     function handleIncomingSync(newList) {
+      if (!Array.isArray(newList)) return;
       const oldLiveIds = new Set(messages.filter(m => m.status === 'live').map(m => m.id));
       const newlyApproved = newList.filter(m => m.status === 'live' && !oldLiveIds.has(m.id));
 
       messages = newList;
       if (newlyApproved.length > 0) {
         newlyApproved.forEach(item => {
-          priorityQueue.push(item);
-          spawnBubble(item, true);
+          if (!spotlightShownIds.has(item.id)) {
+            priorityQueue.push(item);
+            spawnBubble(item, true);
+          }
         });
       }
     }
@@ -497,7 +530,6 @@
         }).catch(() => {});
     }, 1500);
 
-    // QR 코드 생성 (Firebase DB URL이 설정된 경우 자동 포함)
     function renderQRCode() {
       const qrBox = document.getElementById('qrTarget');
       qrBox.innerHTML = '';
