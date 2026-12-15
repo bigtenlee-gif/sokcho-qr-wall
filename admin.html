@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>관리자 제어판 - 2026 속초시자원봉사자의 날 QR 송출</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Noto Sans KR', sans-serif; }
+    body {
+      background: #141218;
+      color: #f4f4f6;
+      padding: 24px;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      background: #211d29;
+      border: 1px solid #383147;
+      border-radius: 16px;
+      padding: 18px 22px;
+    }
+    .top-bar h1 { font-size: 20px; font-weight: 900; color: #f3e09c; }
+    .top-bar p { font-size: 13px; color: #b5afc4; margin-top: 4px; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-gold { background: #d4af37; color: #1d0610; }
+    .btn-pink { background: #e93578; color: #fff; }
+    .btn-dark { background: #332c40; color: #fff; }
+    .btn-danger { background: #7f1d1d; color: #fecaca; }
+
+    .config-box {
+      background: #1d1a24;
+      border: 1px solid #322c3f;
+      border-radius: 14px;
+      padding: 16px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .fb-input-wrap {
+      display: flex;
+      flex: 1;
+      min-width: 280px;
+      gap: 8px;
+    }
+    input[type="text"] {
+      flex: 1;
+      background: #121017;
+      border: 1px solid #453d56;
+      border-radius: 10px;
+      padding: 9px 12px;
+      color: #fff;
+      font-size: 13.5px;
+    }
+
+    .msg-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+      gap: 12px;
+    }
+    .msg-card {
+      background: #211d29;
+      border: 1px solid #383147;
+      border-radius: 14px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .msg-card.pending { border-color: #f59e0b; background: #292218; }
+    .msg-card.hidden { opacity: 0.45; }
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      color: #f3e09c;
+    }
+    .badge {
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 800;
+    }
+    .badge-live { background: #14532d; color: #86efac; }
+    .badge-pending { background: #78350f; color: #fde68a; }
+    .badge-hidden { background: #374151; color: #d1d5db; }
+    .card-text { font-size: 15px; font-weight: 700; line-height: 1.45; color: #fff; }
+    .card-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .card-actions button { padding: 6px 10px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="top-bar">
+      <div>
+        <h1>2026 속초시 자원봉사자의 날 · QR 송출 관리자</h1>
+        <p id="statLine">총 0건 (송출중 0건 / 승인대기 0건)</p>
+      </div>
+      <div class="btn-row">
+        <button class="btn-dark" onclick="window.open('screen.html', '_blank')">송출 화면 열기</button>
+        <button class="btn-dark" onclick="window.open('user.html', '_blank')">모바일 화면 열기</button>
+        <button class="btn-pink" id="modeToggleBtn" onclick="toggleAutoApprove()">모드: 즉시 자동송출</button>
+        <button class="btn-gold" onclick="addTestBurst()">테스트 메시지 1건 즉시발사</button>
+        <button class="btn-danger" onclick="resetDemo()">기본 50건으로 초기화</button>
+      </div>
+    </div>
+
+    <div class="config-box">
+      <div style="font-size:13.5px; font-weight:700; color:#f3e09c;">
+        실시간 다중 스마트폰 동기화 (Firebase Realtime DB URL):
+      </div>
+      <div class="fb-input-wrap">
+        <input type="text" id="fbUrlInput" placeholder="예: https://your-project-default-rtdb.firebaseio.com (로컬 테스트 시 비워둠)" />
+        <button class="btn-gold" onclick="saveFbUrl()">연결 저장</button>
+      </div>
+    </div>
+
+    <div class="msg-list" id="msgList"></div>
+  </div>
+
+  <script>
+    const CHANNEL_NAME = 'sokcho_volunteer_qr_2026';
+    const STORAGE_KEY = 'sokcho_qr_messages_v3';
+    const SETTING_KEY = 'sokcho_qr_settings_v1';
+    const bc = new BroadcastChannel(CHANNEL_NAME);
+
+    document.getElementById('fbUrlInput').value = localStorage.getItem('sokcho_firebase_url') || '';
+
+    function getSettings() {
+      return JSON.parse(localStorage.getItem(SETTING_KEY) || '{"autoApprove":true}');
+    }
+
+    function updateModeBtn() {
+      const s = getSettings();
+      const btn = document.getElementById('modeToggleBtn');
+      btn.textContent = s.autoApprove ? '모드: 즉시 자동송출' : '모드: 관리자 승인 후 송출';
+    }
+    updateModeBtn();
+
+    function toggleAutoApprove() {
+      const s = getSettings();
+      s.autoApprove = !s.autoApprove;
+      localStorage.setItem(SETTING_KEY, JSON.stringify(s));
+      updateModeBtn();
+    }
+
+    function saveFbUrl() {
+      const val = document.getElementById('fbUrlInput').value.trim();
+      if (val) localStorage.setItem('sokcho_firebase_url', val);
+      else localStorage.removeItem('sokcho_firebase_url');
+      alert(val ? 'Firebase 실시간 DB 주소가 저장되었습니다.' : '로컬 테스트 모드로 전환되었습니다.');
+      loadMessages();
+    }
+
+    async function loadMessages() {
+      const fb = localStorage.getItem('sokcho_firebase_url');
+      let list = [];
+      if (fb) {
+        try {
+          const r = await fetch(`${fb.replace(/\/$/, '')}/messages.json`);
+          const data = await r.json();
+          if (Array.isArray(data)) {
+            list = data;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+          }
+        } catch (e) {}
+      } else {
+        list = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      }
+      renderList(list);
+    }
+
+    async function saveAndBroadcast(list) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      bc.postMessage({ type: 'SYNC', messages: list });
+      const fb = localStorage.getItem('sokcho_firebase_url');
+      if (fb) {
+        await fetch(`${fb.replace(/\/$/, '')}/messages.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(list)
+        }).catch(() => {});
+      }
+      renderList(list);
+    }
+
+    function renderList(list) {
+      const liveCnt = list.filter(m => m.status === 'live').length;
+      const pendCnt = list.filter(m => m.status === 'pending').length;
+      document.getElementById('statLine').textContent = `총 ${list.length}건 (송출중 ${liveCnt}건 / 승인대기 ${pendCnt}건)`;
+
+      const wrap = document.getElementById('msgList');
+      wrap.innerHTML = '';
+      list.forEach((m, idx) => {
+        const card = document.createElement('div');
+        card.className = `msg-card ${m.status}`;
+        const badgeCls = m.status === 'live' ? 'badge-live' : (m.status === 'pending' ? 'badge-pending' : 'badge-hidden');
+        const badgeTxt = m.status === 'live' ? '송출중' : (m.status === 'pending' ? '승인대기' : '숨김');
+        card.innerHTML = `
+          <div>
+            <div class="card-top">
+              <span>💛 ${m.name} · ${m.time}</span>
+              <span class="badge ${badgeCls}">${badgeTxt}</span>
+            </div>
+            <div class="card-text" style="margin-top:8px;">${m.text}</div>
+          </div>
+          <div class="card-actions">
+            ${m.status !== 'live' ? `<button class="btn-gold" onclick="setStatus(${idx}, 'live')">송출 승인</button>` : ''}
+            <button class="btn-pink" onclick="spotlightAgain(${idx})">NEW 스포트라이트</button>
+            ${m.status !== 'hidden' ? `<button class="btn-dark" onclick="setStatus(${idx}, 'hidden')">숨김</button>` : ''}
+            <button class="btn-danger" onclick="deleteMsg(${idx})">삭제</button>
+          </div>
+        `;
+        wrap.appendChild(card);
+      });
+    }
+
+    async function setStatus(idx, status) {
+      const list = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      if (!list[idx]) return;
+      list[idx].status = status;
+      if (status === 'live') list[idx].featured = true;
+      await saveAndBroadcast(list);
+    }
+
+    async function spotlightAgain(idx) {
+      const list = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      if (!list[idx]) return;
+      // screen.html이 새 승인으로 인식하도록 새 ID를 부여해 즉시 NEW 말풍선으로 띄움
+      const cloned = { ...list[idx], id: 'spot_' + Date.now(), status: 'live', featured: true };
+      list.splice(idx, 1);
+      list.unshift(cloned);
+      await saveAndBroadcast(list);
+    }
+
+    async function deleteMsg(idx) {
+      const list = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      list.splice(idx, 1);
+      await saveAndBroadcast(list);
+    }
+
+    async function addTestBurst() {
+      const list = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      const d = new Date();
+      const t = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      list.unshift({
+        id: 'test_' + Date.now(),
+        name: '현장리허설 테스트',
+        category: '테스트',
+        text: '2026 속초시 자원봉사자 여러분 최고입니다 ♥',
+        status: 'live',
+        featured: true,
+        time: t
+      });
+      await saveAndBroadcast(list);
+    }
+
+    async function resetDemo() {
+      if (!confirm('기존 메시지를 지우고 기본 샘플 50건으로 초기화할까요?')) return;
+      localStorage.removeItem(STORAGE_KEY);
+      bc.postMessage({ type: 'SYNC', messages: [] });
+      alert('초기화되었습니다. 송출 화면(screen.html)을 새로고침하면 기본 50건이 다시 생성됩니다.');
+      loadMessages();
+    }
+
+    bc.onmessage = (e) => {
+      if (e.data && e.data.type === 'SYNC') renderList(e.data.messages);
+    };
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORAGE_KEY) loadMessages();
+    });
+    setInterval(loadMessages, 2000);
+    loadMessages();
+  </script>
+</body>
+</html>

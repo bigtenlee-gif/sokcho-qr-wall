@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>2026 속초시자원봉사자의 날 - 응원 메시지 보내기</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --burgundy-dark: #2c0515;
+      --burgundy-mid: #590d2d;
+      --burgundy-light: #8c1948;
+      --gold-primary: #d4af37;
+      --gold-light: #f3e09c;
+      --pink-heart: #e93578;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Noto Sans KR', sans-serif; }
+
+    body {
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #6b1137 0%, #2a0414 75%, #1a020c 100%);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px 18px 40px;
+    }
+
+    .mobile-wrap {
+      width: 100%;
+      max-width: 440px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .event-header {
+      text-align: center;
+      padding: 12px 8px 4px;
+    }
+
+    .event-badge {
+      display: inline-block;
+      padding: 5px 14px;
+      border-radius: 999px;
+      background: rgba(212, 175, 55, 0.16);
+      border: 1px solid var(--gold-primary);
+      color: var(--gold-light);
+      font-size: 12.5px;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+
+    .event-header h1 {
+      font-size: 24px;
+      font-weight: 900;
+      line-height: 1.32;
+      letter-spacing: -0.02em;
+      color: #fff;
+    }
+
+    .event-header p {
+      margin-top: 6px;
+      font-size: 14px;
+      color: var(--gold-light);
+      font-weight: 500;
+    }
+
+    .form-card {
+      background: rgba(48, 7, 24, 0.92);
+      border: 2px solid rgba(212, 175, 55, 0.65);
+      border-radius: 22px;
+      padding: 22px 20px;
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .field-group label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--gold-light);
+      margin-bottom: 8px;
+    }
+
+    .char-count {
+      font-size: 13px;
+      font-weight: 700;
+      color: #ffd1e3;
+    }
+
+    input[type="text"], textarea {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.09);
+      border: 1.5px solid rgba(243, 224, 156, 0.4);
+      border-radius: 14px;
+      padding: 13px 14px;
+      font-size: 16px;
+      color: #ffffff;
+      outline: none;
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    input[type="text"]:focus, textarea:focus {
+      border-color: var(--gold-primary);
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    input::placeholder, textarea::placeholder {
+      color: rgba(255, 255, 255, 0.48);
+    }
+
+    textarea {
+      resize: none;
+      height: 92px;
+      line-height: 1.45;
+    }
+
+    .preset-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .chip-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(243, 224, 156, 0.35);
+      color: #ffeaf2;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .chip-btn:active {
+      background: rgba(212, 175, 55, 0.3);
+    }
+
+    .submit-btn {
+      margin-top: 4px;
+      width: 100%;
+      padding: 16px;
+      border: none;
+      border-radius: 15px;
+      background: linear-gradient(135deg, #f3e09c 0%, #d4af37 55%, #b88a1e 100%);
+      color: #2b0615;
+      font-size: 17px;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(212, 175, 55, 0.35);
+      transition: transform 0.12s;
+    }
+
+    .submit-btn:active {
+      transform: scale(0.98);
+    }
+
+    .submit-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .notice-box {
+      font-size: 12.5px;
+      color: rgba(255, 232, 241, 0.8);
+      text-align: center;
+      line-height: 1.5;
+    }
+
+    /* 전송 완료 안내 */
+    .done-card {
+      display: none;
+      background: rgba(48, 7, 24, 0.95);
+      border: 2px solid var(--gold-primary);
+      border-radius: 22px;
+      padding: 28px 20px;
+      text-align: center;
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5);
+    }
+
+    .done-card h2 {
+      font-size: 22px;
+      font-weight: 900;
+      color: var(--gold-light);
+      margin-bottom: 10px;
+    }
+
+    .done-card p {
+      font-size: 14.5px;
+      line-height: 1.55;
+      color: #fff;
+      margin-bottom: 20px;
+    }
+
+    .again-btn {
+      padding: 12px 22px;
+      border-radius: 12px;
+      border: 1.5px solid var(--gold-primary);
+      background: transparent;
+      color: var(--gold-light);
+      font-size: 14.5px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="mobile-wrap">
+    <header class="event-header">
+      <div class="event-badge">2026 속초시 자원봉사자의 날 기념행사</div>
+      <h1>무대 스크린으로<br>따뜻한 응원 보내기</h1>
+      <p>작성하신 메시지가 행사장 대형 화면에 떠오릅니다!</p>
+    </header>
+
+    <form class="form-card" id="cheerForm">
+      <div class="field-group">
+        <label for="authorInput">이름 또는 소속단체 (최대 14자)</label>
+        <input type="text" id="authorInput" maxlength="14" placeholder="예: 청대적십자봉사회 / 교동 김OO" required />
+      </div>
+
+      <div class="field-group">
+        <label for="msgInput">
+          <span>응원 한마디</span>
+          <span class="char-count"><span id="charNum">0</span> / 30자</span>
+        </label>
+        <textarea id="msgInput" maxlength="30" placeholder="봉사자분들께 전할 따뜻한 한마디를 적어주세요!" required></textarea>
+        <div class="preset-chips">
+          <button type="button" class="chip-btn" data-text="속초시 자원봉사자분들 존경하고 사랑합니다 ♥">존경과 사랑 ♥</button>
+          <button type="button" class="chip-btn" data-text="여러분의 손길이 따뜻한 속초를 만듭니다!">따뜻한 속초</button>
+          <button type="button" class="chip-btn" data-text="유공자 수상자분들 진심으로 축하드립니다!">수상 축하해요!</button>
+          <button type="button" class="chip-btn" data-text="2027년에도 함께 웃는 속초 응원합니다!">2027 새해응원</button>
+        </div>
+      </div>
+
+      <button type="submit" class="submit-btn" id="submitBtn">스크린으로 응원 띄우기 ✨</button>
+      <div class="notice-box">
+        ※ 건전한 행사 진행을 위해 부적절한 표현은 송출이 제한될 수 있습니다.
+      </div>
+    </form>
+
+    <div class="done-card" id="doneCard">
+      <h2>응원 메시지가 접수되었습니다!</h2>
+      <p id="doneDesc">잠시 후 무대 왼쪽 대형 스크린에<br>작성하신 메시지가 두둥실 떠오릅니다.</p>
+      <button type="button" class="again-btn" id="againBtn">한 줄 더 보내기</button>
+    </div>
+  </div>
+
+  <script>
+    const CHANNEL_NAME = 'sokcho_volunteer_qr_2026';
+    const STORAGE_KEY = 'sokcho_qr_messages_v3';
+    const SETTING_KEY = 'sokcho_qr_settings_v1';
+    const bc = new BroadcastChannel(CHANNEL_NAME);
+
+    // URL 파라미터에 ?fb=파이어베이스주소 가 넘어오면 자동 저장 (외부 스마트폰 동기화용)
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('fb')) {
+      localStorage.setItem('sokcho_firebase_url', params.get('fb'));
+    }
+
+    const msgInput = document.getElementById('msgInput');
+    const authorInput = document.getElementById('authorInput');
+    const charNum = document.getElementById('charNum');
+    const cheerForm = document.getElementById('cheerForm');
+    const doneCard = document.getElementById('doneCard');
+    const submitBtn = document.getElementById('submitBtn');
+
+    msgInput.addEventListener('input', () => {
+      charNum.textContent = msgInput.value.length;
+    });
+
+    document.querySelectorAll('.chip-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        msgInput.value = btn.dataset.text.slice(0, 30);
+        charNum.textContent = msgInput.value.length;
+      });
+    });
+
+    function nowTimeStr() {
+      const d = new Date();
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
+    async function pushMessage(newItem) {
+      const fb = localStorage.getItem('sokcho_firebase_url');
+
+      // 1) Firebase Realtime Database가 설정된 실서버 환경
+      if (fb) {
+        const baseUrl = fb.replace(/\/$/, '');
+        const res = await fetch(`${baseUrl}/messages.json`);
+        const current = await res.json();
+        const list = Array.isArray(current) ? current : [];
+        list.unshift(newItem);
+        await fetch(`${baseUrl}/messages.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(list)
+        });
+        return;
+      }
+
+      // 2) 동일 PC / 로컬 웹서버 브라우저 간 동기화
+      const list = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      list.unshift(newItem);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      bc.postMessage({ type: 'SYNC', messages: list });
+    }
+
+    cheerForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = authorInput.value.trim();
+      const text = msgInput.value.trim();
+      if (!name || !text) return;
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = '전송 중...';
+
+      // 관리자 설정에서 '즉시 자동송출(autoApprove)' 여부 확인 (기본값: 즉시 송출)
+      const settings = JSON.parse(localStorage.getItem(SETTING_KEY) || '{"autoApprove":true}');
+      const status = settings.autoApprove === false ? 'pending' : 'live';
+
+      const newItem = {
+        id: 'user_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        name,
+        category: '현장참여',
+        text,
+        status,
+        featured: true, // screen.html에서 NEW 골드 스포트라이트로 즉시 띄움
+        time: nowTimeStr()
+      };
+
+      try {
+        await pushMessage(newItem);
+        cheerForm.style.display = 'none';
+        doneCard.style.display = 'block';
+        document.getElementById('doneDesc').innerHTML =
+          status === 'live'
+            ? '무대 왼쪽 대형 스크린을 확인해 보세요!<br>작성하신 메시지가 골드 배지와 함께 떠오릅니다.'
+            : '현장 진행팀 확인 후 곧 스크린에 송출됩니다.<br>따뜻한 응원 감사합니다!';
+      } catch (err) {
+        alert('전송 중 일시적인 오류가 발생했습니다. 다시 시도해 주세요.');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '스크린으로 응원 띄우기 ✨';
+      }
+    });
+
+    document.getElementById('againBtn').addEventListener('click', () => {
+      msgInput.value = '';
+      charNum.textContent = '0';
+      doneCard.style.display = 'none';
+      cheerForm.style.display = 'flex';
+    });
+  </script>
+</body>
+</html>
