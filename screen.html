@@ -72,17 +72,6 @@
       transform: scale(0.92) translateY(-24px);
     }
 
-    /* 고정 메시지: 티 나지 않게 기존 톤 유지 + 은은한 골드 라인만 살짝 부여 */
-    .rnd-bubble.is-pinned-lane {
-      max-width: 285px;
-      padding: 14px 19px;
-      border-color: rgba(243, 224, 156, 0.78);
-      box-shadow: 0 12px 26px rgba(0, 0, 0, 0.52);
-    }
-    .rnd-bubble.is-pinned-lane .b-text {
-      font-size: 19.5px;
-    }
-
     /* 크기 변주 (+15% 확대: S / M / L) */
     .rnd-bubble.size-s { max-width: 225px; padding: 12px 15px; }
     .rnd-bubble.size-s .b-text { font-size: 17px; }
@@ -340,13 +329,14 @@
     let priorityQueue = [];
     const spotlightShownIds = new Set();
 
-    // 20개 분산 구역 (인덱스 5~9가 두 번째 줄: y 약 25~27%)
+    // 4행 x 5열 구역 (5~9가 2열)
     const zoneSlots = [
       { x: 1, y: 4 },  { x: 20, y: 3 },  { x: 39, y: 5 },  { x: 58, y: 3 },  { x: 76, y: 5 },
       { x: 2, y: 26 }, { x: 21, y: 25 }, { x: 40, y: 27 }, { x: 59, y: 25 }, { x: 75, y: 27 },
       { x: 1, y: 49 }, { x: 20, y: 48 }, { x: 39, y: 50 }, { x: 58, y: 48 }, { x: 76, y: 50 },
       { x: 2, y: 72 }, { x: 21, y: 71 }, { x: 40, y: 73 }, { x: 59, y: 71 }, { x: 75, y: 73 }
     ];
+    const ROW2_INDICES = [5, 6, 7, 8, 9];
     let usedZoneIndices = new Set();
 
     function escapeHtml(str) {
@@ -357,11 +347,18 @@
         .replace(/"/g, '&quot;');
     }
 
-    function pickFreeZone() {
+    function pickFreeZone(preferRow2 = false) {
+      if (preferRow2) {
+        const freeRow2 = ROW2_INDICES.filter(i => !usedZoneIndices.has(i));
+        if (freeRow2.length > 0) {
+          return freeRow2[Math.floor(Math.random() * freeRow2.length)];
+        }
+        return ROW2_INDICES[Math.floor(Math.random() * ROW2_INDICES.length)];
+      }
+
       const available = [];
       for (let i = 0; i < zoneSlots.length; i++) {
-        // 두 번째 줄(5~9)은 고정 메시지 전용 레인처럼 비워두되, 빈자리가 없을 때만 사용
-        if (i >= 5 && i <= 9) continue;
+        if (ROW2_INDICES.includes(i)) continue;
         if (!usedZoneIndices.has(i)) available.push(i);
       }
       if (available.length > 0) {
@@ -373,27 +370,26 @@
       return Math.floor(Math.random() * zoneSlots.length);
     }
 
-    // 두 번째 줄에서 고정 메시지를 순환 노출하는 함수 (티 나지 않게 자연스러운 형태 유지)
-    function ensureRow2PinnedBubble() {
-      const pinnedList = messages.filter(m => m.status === 'live' && m.pinned);
-      if (pinnedList.length === 0) return;
+    function createBubbleElement(msg, zoneIdx, highlight) {
+      const baseZone = zoneSlots[zoneIdx];
+      const jitterX = (Math.random() - 0.5) * 2.4;
+      const jitterY = (Math.random() - 0.5) * 2.4;
+      const leftPct = Math.max(0.5, Math.min(77, baseZone.x + jitterX));
+      const topPct = Math.max(2, Math.min(76, baseZone.y + jitterY));
 
-      const row2Bubble = activeBubbles.find(b => b.isRow2Pinned && !b.removing);
-      if (row2Bubble) return;
-
-      const msg = pinnedList[pinnedCursorIdx % pinnedList.length];
-      pinnedCursorIdx++;
+      const sizes = ['size-s', 'size-m', 'size-l'];
+      const sizeClass = highlight ? '' : sizes[Math.floor(Math.random() * sizes.length)];
 
       const el = document.createElement('div');
-      el.className = 'rnd-bubble is-pinned-lane';
-      el.style.left = '8%';
-      el.style.top = '26%';
-      el.style.zIndex = 35;
+      el.className = `rnd-bubble ${sizeClass} ${highlight ? 'is-new' : ''}`;
+      el.style.left = leftPct + '%';
+      el.style.top = topPct + '%';
+      el.style.zIndex = highlight ? 45 : (10 + Math.floor(Math.random() * 20));
 
       el.innerHTML = `
         <div class="b-text">${escapeHtml(msg.text)}</div>
         <div class="b-meta">
-          <span>💛 ${escapeHtml(msg.name)}</span>
+          <span>${highlight ? '<span class="new-pill">NEW</span>' : '💛 '}${escapeHtml(msg.name)}</span>
           <span>· ${msg.time}</span>
         </div>
       `;
@@ -405,14 +401,40 @@
         });
       });
 
-      activeBubbles.push({
+      return {
         el,
         msgId: msg.id,
-        zoneIdx: -1,
-        isRow2Pinned: true,
+        zoneIdx,
+        phase: Math.random() * Math.PI * 2,
+        speedY: 0.45 + Math.random() * 0.45,
+        ampX: 4 + Math.random() * 4,
+        ampY: 4 + Math.random() * 4,
         bornAt: performance.now(),
-        lifeMs: 14000 // 두 번째 줄에서 한 바퀴 왕복 후 다음 고정 메시지로 순환
-      });
+        lifeMs: highlight ? 10000 : (9500 + Math.random() * 5500)
+      };
+    }
+
+    // 고정 메시지가 2열 구역 내에서 자연스럽게 나타나고 사라지며 순환하도록 유지
+    function maintainRow2PinnedCycle() {
+      const pinnedList = messages.filter(m => m.status === 'live' && m.pinned);
+      if (pinnedList.length === 0) return;
+
+      const hasActivePinned = activeBubbles.some(b => !b.removing && pinnedList.some(p => p.id === b.msgId));
+      if (hasActivePinned) return;
+
+      const msg = pinnedList[pinnedCursorIdx % pinnedList.length];
+      pinnedCursorIdx++;
+
+      if (activeBubbles.some(b => b.msgId === msg.id)) return;
+
+      if (activeBubbles.length >= MAX_CONCURRENT) {
+        const oldest = activeBubbles.shift();
+        removeBubble(oldest);
+      }
+
+      const zoneIdx = pickFreeZone(true);
+      usedZoneIndices.add(zoneIdx);
+      activeBubbles.push(createBubbleElement(msg, zoneIdx, false));
     }
 
     function spawnBubble(forcedMsg = null, isNewHighlight = false) {
@@ -447,77 +469,30 @@
         return;
       }
 
-      const floatingCount = activeBubbles.filter(b => !b.isRow2Pinned).length;
-      if (floatingCount >= MAX_CONCURRENT) {
-        const oldestIdx = activeBubbles.findIndex(b => !b.isRow2Pinned);
-        if (oldestIdx !== -1) {
-          const [oldest] = activeBubbles.splice(oldestIdx, 1);
-          removeBubble(oldest);
-        }
+      if (activeBubbles.length >= MAX_CONCURRENT) {
+        const oldest = activeBubbles.shift();
+        removeBubble(oldest);
       }
 
       let zoneIdx;
-      if (highlight) {
-        const centerCandidates = [12, 11, 13, 6, 8];
+      if (msg.pinned) {
+        zoneIdx = pickFreeZone(true);
+      } else if (highlight) {
+        const centerCandidates = [12, 11, 13];
         const freeCenter = centerCandidates.find(idx => !usedZoneIndices.has(idx));
-        zoneIdx = freeCenter !== undefined ? freeCenter : pickFreeZone();
+        zoneIdx = freeCenter !== undefined ? freeCenter : pickFreeZone(false);
       } else {
-        zoneIdx = pickFreeZone();
+        zoneIdx = pickFreeZone(false);
       }
 
       usedZoneIndices.add(zoneIdx);
-      const baseZone = zoneSlots[zoneIdx];
-
-      const jitterX = (Math.random() - 0.5) * 3.0;
-      const jitterY = (Math.random() - 0.5) * 3.2;
-      const leftPct = Math.max(0.5, Math.min(77, baseZone.x + jitterX));
-      const topPct = Math.max(2, Math.min(76, baseZone.y + jitterY));
-
-      const sizes = ['size-s', 'size-m', 'size-l'];
-      const sizeClass = highlight ? '' : sizes[Math.floor(Math.random() * sizes.length)];
-
-      const el = document.createElement('div');
-      el.className = `rnd-bubble ${sizeClass} ${highlight ? 'is-new' : ''}`;
-      el.style.left = leftPct + '%';
-      el.style.top = topPct + '%';
-      el.style.zIndex = highlight ? 45 : (10 + Math.floor(Math.random() * 20));
-
-      el.innerHTML = `
-        <div class="b-text">${escapeHtml(msg.text)}</div>
-        <div class="b-meta">
-          <span>${highlight ? '<span class="new-pill">NEW</span>' : '💛 '}${escapeHtml(msg.name)}</span>
-          <span>· ${msg.time}</span>
-        </div>
-      `;
-
-      stage.appendChild(el);
-
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          el.classList.add('active');
-        });
-      });
-
-      const bubbleObj = {
-        el,
-        msgId: msg.id,
-        zoneIdx,
-        isRow2Pinned: false,
-        phase: Math.random() * Math.PI * 2,
-        speedY: 0.45 + Math.random() * 0.45,
-        ampX: 5 + Math.random() * 6,
-        ampY: 5 + Math.random() * 6,
-        bornAt: performance.now(),
-        lifeMs: highlight ? 10000 : (9500 + Math.random() * 5500)
-      };
-
-      activeBubbles.push(bubbleObj);
+      activeBubbles.push(createBubbleElement(msg, zoneIdx, highlight));
     }
 
     function removeBubble(bObj) {
       if (!bObj || bObj.removing) return;
       bObj.removing = true;
-      if (bObj.zoneIdx >= 0) usedZoneIndices.delete(bObj.zoneIdx);
+      usedZoneIndices.delete(bObj.zoneIdx);
       bObj.el.classList.remove('active');
       bObj.el.classList.add('fading');
       setTimeout(() => {
@@ -526,9 +501,6 @@
     }
 
     function animateFloating(now) {
-      const stageWidth = stage.clientWidth || 1200;
-      const travelRangePx = Math.max(220, stageWidth - 460);
-
       for (let i = activeBubbles.length - 1; i >= 0; i--) {
         const b = activeBubbles[i];
         const age = now - b.bornAt;
@@ -539,17 +511,9 @@
         }
         if (!b.removing) {
           const t = age * 0.001;
-          if (b.isRow2Pinned) {
-            // 두 번째 줄에서 좌우로 부드럽게 왕복 (0 -> travelRangePx -> 0)
-            const pingPong = (1 - Math.cos(t * 0.55)) * 0.5;
-            const dx = pingPong * travelRangePx;
-            const dy = Math.sin(t * 1.4) * 2.5;
-            b.el.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(1)`;
-          } else {
-            const dx = Math.sin(t * b.speedY + b.phase) * b.ampX;
-            const dy = Math.cos(t * b.speedY * 0.8 + b.phase) * b.ampY - (t * 1.8);
-            b.el.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(1)`;
-          }
+          const dx = Math.sin(t * b.speedY + b.phase) * b.ampX;
+          const dy = Math.cos(t * b.speedY * 0.8 + b.phase) * b.ampY - (t * 1.4);
+          b.el.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(1)`;
         }
       }
       requestAnimationFrame(animateFloating);
@@ -561,7 +525,7 @@
     }
     setInterval(() => {
       spawnBubble();
-      ensureRow2PinnedBubble();
+      maintainRow2PinnedCycle();
     }, 850);
 
     function handleIncomingSync(newList) {
@@ -570,17 +534,7 @@
       const newlyApproved = newList.filter(m => m.status === 'live' && !oldLiveIds.has(m.id));
 
       messages = newList;
-
-      // 고정 해제된 메시지가 두 번째 줄에 떠 있다면 즉시 제거해 다음 고정 메시지로 교체
-      const pinnedIds = new Set(messages.filter(m => m.status === 'live' && m.pinned).map(m => m.id));
-      for (let i = activeBubbles.length - 1; i >= 0; i--) {
-        const b = activeBubbles[i];
-        if (b.isRow2Pinned && !pinnedIds.has(b.msgId)) {
-          activeBubbles.splice(i, 1);
-          removeBubble(b);
-        }
-      }
-      ensureRow2PinnedBubble();
+      maintainRow2PinnedCycle();
 
       if (newlyApproved.length > 0) {
         newlyApproved.forEach(item => {
