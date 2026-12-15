@@ -265,6 +265,12 @@
     const STORAGE_KEY = 'sokcho_qr_messages_v3';
     const bc = new BroadcastChannel(CHANNEL_NAME);
 
+    // screen.html 스크립트 상단에 이 4줄이 있어야 OBS URL의 ?fb= 를 인식합니다
+const urlParams = new URLSearchParams(window.location.search);
+if (urlParams.get('fb')) {
+  localStorage.setItem('sokcho_firebase_url', urlParams.get('fb'));
+}
+    
     const sampleAuthors = [
       '청대적십자봉사회', '해오미가족봉사단', '자원봉사대학 10기', '교동 응원단',
       '영랑동명자율방범대', '설악적십자봉사회', '국수사랑봉사단', '매봉봉사단',
