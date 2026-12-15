@@ -44,6 +44,7 @@
     .btn-gold { background: #d4af37; color: #1d0610; }
     .btn-pink { background: #e93578; color: #fff; }
     .btn-dark { background: #332c40; color: #fff; }
+    .btn-pin-active { background: #854d0e; color: #fef08a; border: 1px solid #facc15; }
     .btn-danger { background: #7f1d1d; color: #fecaca; }
 
     .config-box {
@@ -88,6 +89,7 @@
       justify-content: space-between;
       gap: 12px;
     }
+    .msg-card.pinned { border-color: #d4af37; }
     .msg-card.pending { border-color: #f59e0b; background: #292218; }
     .msg-card.hidden { opacity: 0.45; }
     .card-top {
@@ -96,7 +98,9 @@
       align-items: center;
       font-size: 12.5px;
       color: #f3e09c;
+      gap: 6px;
     }
+    .badge-group { display: flex; gap: 4px; }
     .badge {
       padding: 2px 8px;
       border-radius: 6px;
@@ -106,6 +110,7 @@
     .badge-live { background: #14532d; color: #86efac; }
     .badge-pending { background: #78350f; color: #fde68a; }
     .badge-hidden { background: #374151; color: #d1d5db; }
+    .badge-pin { background: #422006; color: #fde047; }
     .card-text { font-size: 15px; font-weight: 700; line-height: 1.45; color: #fff; }
     .card-actions { display: flex; gap: 6px; flex-wrap: wrap; }
     .card-actions button { padding: 6px 10px; font-size: 12px; }
@@ -116,7 +121,7 @@
     <div class="top-bar">
       <div>
         <h1>2026 속초시 자원봉사자의 날 · QR 송출 관리자</h1>
-        <p id="statLine">총 0건 (송출중 0건 / 승인대기 0건)</p>
+        <p id="statLine">총 0건 (송출중 0건 / 승인대기 0건 / 2열고정 0건)</p>
       </div>
       <div class="btn-row">
         <button class="btn-dark" onclick="window.open('screen.html', '_blank')">송출 화면 열기</button>
@@ -209,25 +214,30 @@
     function renderList(list) {
       const liveCnt = list.filter(m => m.status === 'live').length;
       const pendCnt = list.filter(m => m.status === 'pending').length;
-      document.getElementById('statLine').textContent = `총 ${list.length}건 (송출중 ${liveCnt}건 / 승인대기 ${pendCnt}건)`;
+      const pinCnt = list.filter(m => m.status === 'live' && m.pinned).length;
+      document.getElementById('statLine').textContent = `총 ${list.length}건 (송출중 ${liveCnt}건 / 승인대기 ${pendCnt}건 / 2열고정 ${pinCnt}건)`;
 
       const wrap = document.getElementById('msgList');
       wrap.innerHTML = '';
       list.forEach((m, idx) => {
         const card = document.createElement('div');
-        card.className = `msg-card ${m.status}`;
+        card.className = `msg-card ${m.status} ${m.pinned ? 'pinned' : ''}`;
         const badgeCls = m.status === 'live' ? 'badge-live' : (m.status === 'pending' ? 'badge-pending' : 'badge-hidden');
         const badgeTxt = m.status === 'live' ? '송출중' : (m.status === 'pending' ? '승인대기' : '숨김');
         card.innerHTML = `
           <div>
             <div class="card-top">
               <span>💛 ${m.name} · ${m.time}</span>
-              <span class="badge ${badgeCls}">${badgeTxt}</span>
+              <div class="badge-group">
+                ${m.pinned ? '<span class="badge badge-pin">2열고정</span>' : ''}
+                <span class="badge ${badgeCls}">${badgeTxt}</span>
+              </div>
             </div>
             <div class="card-text" style="margin-top:8px;">${m.text}</div>
           </div>
           <div class="card-actions">
             ${m.status !== 'live' ? `<button class="btn-gold" onclick="setStatus(${idx}, 'live')">송출 승인</button>` : ''}
+            <button class="${m.pinned ? 'btn-pin-active' : 'btn-gold'}" onclick="togglePin(${idx})">${m.pinned ? '고정해제' : '2열고정'}</button>
             <button class="btn-pink" onclick="spotlightAgain(${idx})">NEW 스포트라이트</button>
             ${m.status !== 'hidden' ? `<button class="btn-dark" onclick="setStatus(${idx}, 'hidden')">숨김</button>` : ''}
             <button class="btn-danger" onclick="deleteMsg(${idx})">삭제</button>
@@ -237,18 +247,26 @@
       });
     }
 
+    async function togglePin(idx) {
+      const list = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      if (!list[idx]) return;
+      list[idx].pinned = !list[idx].pinned;
+      if (list[idx].pinned) list[idx].status = 'live';
+      await saveAndBroadcast(list);
+    }
+
     async function setStatus(idx, status) {
       const list = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
       if (!list[idx]) return;
       list[idx].status = status;
       if (status === 'live') list[idx].featured = true;
+      if (status !== 'live') list[idx].pinned = false;
       await saveAndBroadcast(list);
     }
 
     async function spotlightAgain(idx) {
       const list = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
       if (!list[idx]) return;
-      // screen.html이 새 승인으로 인식하도록 새 ID를 부여해 즉시 NEW 말풍선으로 띄움
       const cloned = { ...list[idx], id: 'spot_' + Date.now(), status: 'live', featured: true };
       list.splice(idx, 1);
       list.unshift(cloned);
@@ -272,6 +290,7 @@
         text: '2026 속초시 자원봉사자 여러분 최고입니다 ♥',
         status: 'live',
         featured: true,
+        pinned: false,
         time: t
       });
       await saveAndBroadcast(list);
