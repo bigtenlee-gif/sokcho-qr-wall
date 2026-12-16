@@ -330,7 +330,7 @@
 
     const stage = document.getElementById('floatingStage');
     const activeBubbles = [];
-    const MAX_CONCURRENT = 8;
+    const MAX_CONCURRENT = 14;
     let cursorIdx = 0;
     let pinnedCursorIdx = 0;
     let priorityQueue = [];
@@ -445,7 +445,7 @@
 
     function spawnBubble(forcedMsg = null, isNewHighlight = false) {
       const liveUserMsgs = messages.filter(m => m.status === 'live');
-      const pool = liveUserMsgs.length >= 8
+      const pool = liveUserMsgs.length >= 14
         ? liveUserMsgs
         : [...liveUserMsgs, ...defaultDemoList];
 
@@ -526,8 +526,8 @@
     }
     requestAnimationFrame(animateFloating);
 
-    for (let i = 0; i < 8; i++) {
-      setTimeout(() => spawnBubble(), i * 220);
+    for (let i = 0; i < 12; i++) {
+      setTimeout(() => spawnBubble(), i * 160);
     }
     setInterval(() => {
       spawnBubble();
