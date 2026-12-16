@@ -265,12 +265,11 @@
     const STORAGE_KEY = 'sokcho_qr_messages_v3';
     const bc = new BroadcastChannel(CHANNEL_NAME);
 
-    // screen.html 스크립트 상단에 이 4줄이 있어야 OBS URL의 ?fb= 를 인식합니다
-const urlParams = new URLSearchParams(window.location.search);
-if (urlParams.get('fb')) {
-  localStorage.setItem('sokcho_firebase_url', urlParams.get('fb'));
-}
-    
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('fb')) {
+      localStorage.setItem('sokcho_firebase_url', urlParams.get('fb'));
+    }
+
     const sampleAuthors = [
       '청대적십자봉사회', '해오미가족봉사단', '자원봉사대학 10기', '교동 응원단',
       '영랑동명자율방범대', '설악적십자봉사회', '국수사랑봉사단', '매봉봉사단',
@@ -329,7 +328,7 @@ if (urlParams.get('fb')) {
 
     const stage = document.getElementById('floatingStage');
     const activeBubbles = [];
-    const MAX_CONCURRENT = 20;
+    const MAX_CONCURRENT = 8;
     let cursorIdx = 0;
     let pinnedCursorIdx = 0;
     let priorityQueue = [];
@@ -420,7 +419,6 @@ if (urlParams.get('fb')) {
       };
     }
 
-    // 고정 메시지가 2열 구역 내에서 자연스럽게 나타나고 사라지며 순환하도록 유지
     function maintainRow2PinnedCycle() {
       const pinnedList = messages.filter(m => m.status === 'live' && m.pinned);
       if (pinnedList.length === 0) return;
@@ -445,7 +443,7 @@ if (urlParams.get('fb')) {
 
     function spawnBubble(forcedMsg = null, isNewHighlight = false) {
       const liveUserMsgs = messages.filter(m => m.status === 'live');
-      const pool = liveUserMsgs.length >= 20
+      const pool = liveUserMsgs.length >= 8
         ? liveUserMsgs
         : [...liveUserMsgs, ...defaultDemoList];
 
@@ -526,13 +524,13 @@ if (urlParams.get('fb')) {
     }
     requestAnimationFrame(animateFloating);
 
-    for (let i = 0; i < 18; i++) {
-      setTimeout(() => spawnBubble(), i * 160);
+    for (let i = 0; i < 8; i++) {
+      setTimeout(() => spawnBubble(), i * 220);
     }
     setInterval(() => {
       spawnBubble();
       maintainRow2PinnedCycle();
-    }, 850);
+    }, 1250);
 
     function handleIncomingSync(newList) {
       if (!Array.isArray(newList)) return;
