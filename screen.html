@@ -305,6 +305,7 @@
     function generate50ShortMessages() {
       const list = [];
       for (let i = 0; i < 50; i++) {
+        const min = ((i * 2) % 58) + 1;
         list.push({
           id: 'demo_' + (i + 1),
           name: sampleAuthors[i % sampleAuthors.length],
@@ -313,7 +314,7 @@
           status: 'live',
           featured: false,
           pinned: false,
-          time: `14:${String((i % 59) + 1).padStart(2, '0')}`
+          time: `12:${String(min).padStart(2, '0')}`
         });
       }
       return list;
