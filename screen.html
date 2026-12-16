@@ -228,3 +228,372 @@
 
     @keyframes pulse {
       0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 무작위 플로팅 무대 -->
+  <div id="floatingStage"></div>
+
+  <!-- 우측 고정 QR 패널 -->
+  <aside class="qr-side-panel">
+    <div class="panel-live-badge">
+      <span class="pulse-dot"></span>
+      <span id="liveCounterText">실시간 응원 · 총 50건</span>
+    </div>
+
+    <div class="qr-title-block">
+      <h3>스마트폰으로<br>응원 메시지 보내기</h3>
+      <p>QR 스캔 후 한마디를 남기면<br>화면에 두둥실 떠오릅니다!</p>
+    </div>
+
+    <div class="qr-white-box">
+      <div id="qrTarget"></div>
+    </div>
+
+    <div class="qr-step-guide">
+      <strong>참여 방법 (30자 이내)</strong>
+      1. 스마트폰 카메라로 QR 스캔<br>
+      2. 이름(소속)과 응원 한줄 입력<br>
+      3. 화면에 뜬 내 메시지 확인!
+    </div>
+  </aside>
+
+  <script>
+    const CHANNEL_NAME = 'sokcho_volunteer_qr_2026';
+    const STORAGE_KEY = 'sokcho_qr_messages_v3';
+    const bc = new BroadcastChannel(CHANNEL_NAME);
+
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('fb')) {
+      localStorage.setItem('sokcho_firebase_url', urlParams.get('fb'));
+    }
+
+    const sampleAuthors = [
+      '청대적십자봉사회', '해오미가족봉사단', '자원봉사대학 10기', '교동 응원단',
+      '영랑동명자율방범대', '설악적십자봉사회', '국수사랑봉사단', '매봉봉사단',
+      '정리수납봉사단', '지역자율방재단', '디딤돌봉사단', '은사시봉사회',
+      '바르게살기운동협의회', '속초시여성단체협의회', '통역자원봉사단', '조양동 주민모임',
+      '노학동 응원팀', '대포동 봉사응원', '관동대 사회복지과', '속초시새마을회',
+      '의용소방대연합회', '강원한우축협주부회', '고향주부모임', '찬누리봉사회', '해온봉사회'
+    ];
+
+    const shortSampleTexts = [
+      '속초시 모든 자원봉사자분들 진심으로 존경합니다!',
+      '여러분의 작은 손길이 따뜻한 속초를 만듭니다 ♥',
+      '2027년에도 함께 웃는 행복한 속초 응원해요!',
+      '가족과 함께한 봉사활동, 올해 최고 보람이었어요!',
+      '보이지 않는 곳에서 헌신하신 영웅들께 박수를!',
+      '추운 겨울 연탄·김장 봉사로 전한 온기 감사합니다!',
+      '유공자 수상자분들 모두 진심으로 축하드립니다!',
+      '세계 자원봉사자의 해, 속초가 앞장섭니다!',
+      '지역 안전을 지켜주시는 방범대·방재단 최고예요!',
+      '어르신들께 따뜻한 식사를 나누며 행복했습니다.',
+      '아이들과 함께 나눈 기쁨, 봉사자 파이팅!',
+      '동서고속철 시대, 더 따뜻해질 속초를 기대합니다!',
+      '언제나 가장 먼저 달려와 주셔서 든든합니다!',
+      '2027년 새해에도 건강과 행복이 가득하시길!',
+      '봉사는 나눌수록 커지는 기쁨! 내년에도 함께해요!',
+      '아름다운 동행의 중심, 오늘 마음껏 빛나세요!',
+      '설악산보다 아름다운 속초시민의 따뜻한 마음 ♥',
+      '한 해 동안 함께 땀 흘린 우리 봉사단 사랑합니다!',
+      '봉사 명장·으뜸왕 수상자분들 정말 존경합니다!',
+      '세대를 넘어 하나 되는 속초 봉사문화 자랑스러워요!'
+    ];
+
+    function generate50ShortMessages() {
+      const list = [];
+      for (let i = 0; i < 50; i++) {
+        const min = ((i * 2) % 58) + 1;
+        list.push({
+          id: 'demo_' + (i + 1),
+          name: sampleAuthors[i % sampleAuthors.length],
+          category: '응원',
+          text: shortSampleTexts[i % shortSampleTexts.length],
+          status: 'live',
+          featured: false,
+          pinned: false,
+          time: `12:${String(min).padStart(2, '0')}`
+        });
+      }
+      return list;
+    }
+
+    const defaultDemoList = generate50ShortMessages();
+    let messages = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (!Array.isArray(messages) || messages.length === 0) {
+      messages = [...defaultDemoList];
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
+    }
+
+    const stage = document.getElementById('floatingStage');
+    const activeBubbles = [];
+    const MAX_CONCURRENT = 8;
+    let cursorIdx = 0;
+    let pinnedCursorIdx = 0;
+    let priorityQueue = [];
+    const spotlightShownIds = new Set();
+
+    // 4행 x 5열 구역 (5~9가 2열)
+    const zoneSlots = [
+      { x: 1, y: 4 },  { x: 20, y: 3 },  { x: 39, y: 5 },  { x: 58, y: 3 },  { x: 76, y: 5 },
+      { x: 2, y: 26 }, { x: 21, y: 25 }, { x: 40, y: 27 }, { x: 59, y: 25 }, { x: 75, y: 27 },
+      { x: 1, y: 49 }, { x: 20, y: 48 }, { x: 39, y: 50 }, { x: 58, y: 48 }, { x: 76, y: 50 },
+      { x: 2, y: 72 }, { x: 21, y: 71 }, { x: 40, y: 73 }, { x: 59, y: 71 }, { x: 75, y: 73 }
+    ];
+    const ROW2_INDICES = [5, 6, 7, 8, 9];
+    let usedZoneIndices = new Set();
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function pickFreeZone(preferRow2 = false) {
+      if (preferRow2) {
+        const freeRow2 = ROW2_INDICES.filter(i => !usedZoneIndices.has(i));
+        if (freeRow2.length > 0) {
+          return freeRow2[Math.floor(Math.random() * freeRow2.length)];
+        }
+        return ROW2_INDICES[Math.floor(Math.random() * ROW2_INDICES.length)];
+      }
+
+      const available = [];
+      for (let i = 0; i < zoneSlots.length; i++) {
+        if (ROW2_INDICES.includes(i)) continue;
+        if (!usedZoneIndices.has(i)) available.push(i);
+      }
+      if (available.length > 0) {
+        return available[Math.floor(Math.random() * available.length)];
+      }
+      for (let i = 0; i < zoneSlots.length; i++) {
+        if (!usedZoneIndices.has(i)) return i;
+      }
+      return Math.floor(Math.random() * zoneSlots.length);
+    }
+
+    function createBubbleElement(msg, zoneIdx, highlight) {
+      const baseZone = zoneSlots[zoneIdx];
+      const jitterX = (Math.random() - 0.5) * 2.4;
+      const jitterY = (Math.random() - 0.5) * 2.4;
+      const leftPct = Math.max(0.5, Math.min(75, baseZone.x + jitterX));
+      const topPct = Math.max(2, Math.min(75, baseZone.y + jitterY));
+
+      const sizes = ['size-s', 'size-m', 'size-l'];
+      const sizeClass = highlight ? '' : sizes[Math.floor(Math.random() * sizes.length)];
+
+      const el = document.createElement('div');
+      el.className = `rnd-bubble ${sizeClass} ${highlight ? 'is-new' : ''}`;
+      el.style.left = leftPct + '%';
+      el.style.top = topPct + '%';
+      el.style.zIndex = highlight ? 45 : (10 + Math.floor(Math.random() * 20));
+
+      el.innerHTML = `
+        <div class="b-text">${escapeHtml(msg.text)}</div>
+        <div class="b-meta">
+          <span>${highlight ? '<span class="new-pill">NEW</span>' : '💛 '}${escapeHtml(msg.name)}</span>
+          <span>· ${msg.time}</span>
+        </div>
+      `;
+
+      stage.appendChild(el);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          el.classList.add('active');
+        });
+      });
+
+      return {
+        el,
+        msgId: msg.id,
+        zoneIdx,
+        phase: Math.random() * Math.PI * 2,
+        speedY: 0.45 + Math.random() * 0.45,
+        ampX: 4 + Math.random() * 4,
+        ampY: 4 + Math.random() * 4,
+        bornAt: performance.now(),
+        lifeMs: highlight ? 10000 : (9500 + Math.random() * 5500)
+      };
+    }
+
+    function maintainRow2PinnedCycle() {
+      const pinnedList = messages.filter(m => m.status === 'live' && m.pinned);
+      if (pinnedList.length === 0) return;
+
+      const hasActivePinned = activeBubbles.some(b => !b.removing && pinnedList.some(p => p.id === b.msgId));
+      if (hasActivePinned) return;
+
+      const msg = pinnedList[pinnedCursorIdx % pinnedList.length];
+      pinnedCursorIdx++;
+
+      if (activeBubbles.some(b => b.msgId === msg.id)) return;
+
+      if (activeBubbles.length >= MAX_CONCURRENT) {
+        const oldest = activeBubbles.shift();
+        removeBubble(oldest);
+      }
+
+      const zoneIdx = pickFreeZone(true);
+      usedZoneIndices.add(zoneIdx);
+      activeBubbles.push(createBubbleElement(msg, zoneIdx, false));
+    }
+
+    function spawnBubble(forcedMsg = null, isNewHighlight = false) {
+      const liveUserMsgs = messages.filter(m => m.status === 'live');
+      const pool = liveUserMsgs.length >= 8
+        ? liveUserMsgs
+        : [...liveUserMsgs, ...defaultDemoList];
+
+      document.getElementById('liveCounterText').textContent = `실시간 응원 · 총 ${pool.length}건`;
+
+      if (pool.length === 0) return;
+
+      let msg = forcedMsg;
+      let highlight = isNewHighlight;
+
+      if (!msg && priorityQueue.length > 0) {
+        msg = priorityQueue.shift();
+        highlight = true;
+      }
+
+      if (!msg) {
+        msg = pool[cursorIdx % pool.length];
+        cursorIdx++;
+        highlight = !!(msg.featured && !spotlightShownIds.has(msg.id));
+      }
+
+      if (highlight && msg.id) {
+        spotlightShownIds.add(msg.id);
+      }
+
+      if (activeBubbles.some(b => b.msgId === msg.id)) {
+        return;
+      }
+
+      if (activeBubbles.length >= MAX_CONCURRENT) {
+        const oldest = activeBubbles.shift();
+        removeBubble(oldest);
+      }
+
+      let zoneIdx;
+      if (msg.pinned) {
+        zoneIdx = pickFreeZone(true);
+      } else if (highlight) {
+        const centerCandidates = [12, 11, 13];
+        const freeCenter = centerCandidates.find(idx => !usedZoneIndices.has(idx));
+        zoneIdx = freeCenter !== undefined ? freeCenter : pickFreeZone(false);
+      } else {
+        zoneIdx = pickFreeZone(false);
+      }
+
+      usedZoneIndices.add(zoneIdx);
+      activeBubbles.push(createBubbleElement(msg, zoneIdx, highlight));
+    }
+
+    function removeBubble(bObj) {
+      if (!bObj || bObj.removing) return;
+      bObj.removing = true;
+      usedZoneIndices.delete(bObj.zoneIdx);
+      bObj.el.classList.remove('active');
+      bObj.el.classList.add('fading');
+      setTimeout(() => {
+        if (bObj.el.parentNode) bObj.el.parentNode.removeChild(bObj.el);
+      }, 900);
+    }
+
+    function animateFloating(now) {
+      for (let i = activeBubbles.length - 1; i >= 0; i--) {
+        const b = activeBubbles[i];
+        const age = now - b.bornAt;
+        if (age > b.lifeMs) {
+          activeBubbles.splice(i, 1);
+          removeBubble(b);
+          continue;
+        }
+        if (!b.removing) {
+          const t = age * 0.001;
+          const dx = Math.sin(t * b.speedY + b.phase) * b.ampX;
+          const dy = Math.cos(t * b.speedY * 0.8 + b.phase) * b.ampY - (t * 1.4);
+          b.el.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(1)`;
+        }
+      }
+      requestAnimationFrame(animateFloating);
+    }
+    requestAnimationFrame(animateFloating);
+
+    for (let i = 0; i < 8; i++) {
+      setTimeout(() => spawnBubble(), i * 220);
+    }
+    setInterval(() => {
+      spawnBubble();
+      maintainRow2PinnedCycle();
+    }, 1250);
+
+    function handleIncomingSync(newList) {
+      if (!Array.isArray(newList)) return;
+      const oldLiveIds = new Set(messages.filter(m => m.status === 'live').map(m => m.id));
+      const newlyApproved = newList.filter(m => m.status === 'live' && !oldLiveIds.has(m.id));
+
+      messages = newList;
+      maintainRow2PinnedCycle();
+
+      if (newlyApproved.length > 0) {
+        newlyApproved.forEach(item => {
+          if (!spotlightShownIds.has(item.id)) {
+            priorityQueue.push(item);
+            spawnBubble(item, true);
+          }
+        });
+      }
+    }
+
+    bc.onmessage = (e) => {
+      if (e.data && e.data.type === 'SYNC') {
+        handleIncomingSync(e.data.messages);
+      }
+    };
+
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORAGE_KEY && e.newValue) {
+        handleIncomingSync(JSON.parse(e.newValue));
+      }
+    });
+
+    setInterval(() => {
+      const fb = localStorage.getItem('sokcho_firebase_url');
+      if (!fb) return;
+      fetch(`${fb.replace(/\/$/, '')}/messages.json`)
+        .then(r => r.json())
+        .then(data => {
+          if (Array.isArray(data) && JSON.stringify(data) !== JSON.stringify(messages)) {
+            handleIncomingSync(data);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
+          }
+        }).catch(() => {});
+    }, 1500);
+
+    function renderQRCode() {
+      const qrBox = document.getElementById('qrTarget');
+      qrBox.innerHTML = '';
+      const fbUrl = localStorage.getItem('sokcho_firebase_url') || '';
+      const targetUrl = new URL('user.html', window.location.href);
+      if (fbUrl) targetUrl.searchParams.set('fb', fbUrl);
+
+      new QRCode(qrBox, {
+        text: targetUrl.toString(),
+        width: 185,
+        height: 185,
+        colorDark: '#38071b',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.M
+      });
+    }
+    renderQRCode();
+  </script>
+</body>
+</html>
