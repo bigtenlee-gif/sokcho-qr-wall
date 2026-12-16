@@ -154,7 +154,7 @@
     document.getElementById('fbUrlInput').value = localStorage.getItem('sokcho_firebase_url') || '';
 
     function getSettings() {
-      return JSON.parse(localStorage.getItem(SETTING_KEY) || '{"autoApprove":true}');
+      return JSON.parse(localStorage.getItem(SETTING_KEY) || '{"autoApprove":false}');
     }
 
     function updateModeBtn() {
@@ -164,11 +164,20 @@
     }
     updateModeBtn();
 
-    function toggleAutoApprove() {
+    async function toggleAutoApprove() {
       const s = getSettings();
       s.autoApprove = !s.autoApprove;
       localStorage.setItem(SETTING_KEY, JSON.stringify(s));
       updateModeBtn();
+
+      const fb = localStorage.getItem('sokcho_firebase_url');
+      if (fb) {
+        await fetch(`${fb.replace(/\/$/, '')}/settings.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(s)
+        }).catch(() => {});
+      }
     }
 
     function saveFbUrl() {
